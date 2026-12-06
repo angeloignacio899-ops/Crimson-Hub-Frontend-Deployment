@@ -28,6 +28,8 @@ export default function SignupForm() {
   const navigate = useNavigate();
   const { showError } = useError();
   const redirectTimerRef = useRef(null);
+  const isSendingCodeRef = useRef(false);
+  const isSubmittingRef = useRef(false);
 
   useEffect(
     () => () => {
@@ -100,11 +102,14 @@ export default function SignupForm() {
   };
 
   const sendVerificationCode = async () => {
+    if (isSendingCodeRef.current) return;
+
     if (!form.email.trim()) {
       setVerificationError("Please enter your email address first.");
       return;
     }
 
+    isSendingCodeRef.current = true;
     try {
       setIsSendingCode(true);
       setVerificationError("");
@@ -116,6 +121,7 @@ export default function SignupForm() {
     } catch (err) {
       setVerificationError(err.response?.data?.msg || "Could not send the verification code.");
     } finally {
+      isSendingCodeRef.current = false;
       setIsSendingCode(false);
     }
   };
@@ -140,7 +146,9 @@ export default function SignupForm() {
       setVerificationError("Please enter the 6-digit code sent to your email.");
       return;
     }
+    if (isSubmittingRef.current) return;
 
+    isSubmittingRef.current = true;
     try {
       setIsSubmitting(true);
       setVerificationError("");
@@ -158,6 +166,7 @@ export default function SignupForm() {
       setShowVerificationModal(false);
       setMessage(err.response?.data?.msg || "Signup failed");
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -327,6 +336,12 @@ export default function SignupForm() {
               type="text"
               value={enteredVerificationCode}
               onChange={(e) => setEnteredVerificationCode(e.target.value.replace(/\D/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleVerifyAndSubmit();
+                }
+              }}
               placeholder="Enter 6-digit code"
               maxLength={6}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 tracking-[0.35em] text-center text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-[#C8102E]"

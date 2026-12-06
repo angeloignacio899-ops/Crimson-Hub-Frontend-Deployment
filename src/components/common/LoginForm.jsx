@@ -1,5 +1,5 @@
 import { Mail, KeyRound, Eye, EyeOff } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Button from "./Button";
 import { FcGoogle } from "react-icons/fc";
 import { useNavigate } from "react-router-dom";
@@ -20,6 +20,9 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
   const [codeSentMessage, setCodeSentMessage] = useState("");
   const navigate = useNavigate();
   const { showError } = useError();
+  const isSendingCodeRef = useRef(false);
+  const isLoginInProgressRef = useRef(false);
+  const isVerifyingCodeRef = useRef(false);
 
   // ✅ Use the global Google initialization hook
   useGoogleInit();
@@ -87,11 +90,14 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
   };
 
   const sendMfaCode = async () => {
+    if (isSendingCodeRef.current) return;
+
     if (!form.email.trim()) {
       setMfaError("Please enter your email address first.");
       return;
     }
 
+    isSendingCodeRef.current = true;
     try {
       setIsSendingCode(true);
       setMfaError("");
@@ -103,6 +109,7 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
     } catch (err) {
       setMfaError(err.response?.data?.msg || "Could not send the MFA verification code.");
     } finally {
+      isSendingCodeRef.current = false;
       setIsSendingCode(false);
     }
   };
@@ -112,6 +119,9 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
   // =========================================================
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isLoginInProgressRef.current) return;
+
+    isLoginInProgressRef.current = true;
     setMessage("");
     setIsLoading(true);
 
@@ -128,6 +138,7 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
         setMessage(err.response.data?.msg || "Login failed. Check credentials.");
       }
     } finally {
+      isLoginInProgressRef.current = false;
       setIsLoading(false);
     }
   };
@@ -141,7 +152,9 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
     }
 
     if (!pendingLogin) return;
+    if (isVerifyingCodeRef.current) return;
 
+    isVerifyingCodeRef.current = true;
     try {
       setIsSubmitting(true);
       setMfaError("");
@@ -173,6 +186,7 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
     } catch (err) {
       setMfaError(err.response?.data?.msg || "The verification code is incorrect or has expired.");
     } finally {
+      isVerifyingCodeRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -253,6 +267,12 @@ export default function LoginForm({ onFlip, setIsLoading, onLoginSuccess, onForg
               type="text"
               value={mfaCode}
               onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleMfaSubmit();
+                }
+              }}
               placeholder="Enter 6-digit code"
               maxLength={6}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 tracking-[0.35em] text-center text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-[#C8102E]"
