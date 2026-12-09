@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Trash2, Plus, Edit2, X } from "lucide-react";
+import { Trash2, Plus, Edit2, X, RotateCcw } from "lucide-react";
 import { useError } from "../../context/ErrorContext";
 import ConfirmationModal from "../common/ConfirmationModal";
 import SuccessModal from "../common/SuccessModal";
@@ -43,6 +43,7 @@ const SettingContent = () => {
   const [showSuccess, setShowSuccess] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [confirmationAction, setConfirmationAction] = useState(null);
+  const [isArchiveActionLoading, setIsArchiveActionLoading] = useState(false);
 
   // ================== ARCHIVE FUNCTIONS ==================
   const fetchArchived = async () => {
@@ -66,7 +67,10 @@ const SettingContent = () => {
         params.set("type", archivedFilter);
       }
 
-      const res = await fetch(`${window.API_BASE}/api/archived?${params.toString()}`, {
+      const archiveUrl = archivedFilter === "Accounts"
+        ? `${window.API_BASE}/api/archived/accounts?${params.toString()}`
+        : `${window.API_BASE}/api/archived?${params.toString()}`;
+      const res = await fetch(archiveUrl, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
@@ -111,6 +115,41 @@ const SettingContent = () => {
       }
     } catch (err) {
       showError(err.message || "Failed to delete item");
+    }
+  };
+
+  const requestAccountArchiveAction = (action, account) => {
+    setConfirmationAction({ action, account });
+    setShowConfirmation(true);
+  };
+
+  const handleConfirmAccountArchiveAction = async () => {
+    if (!confirmationAction) return;
+
+    const { action, account } = confirmationAction;
+    try {
+      setIsArchiveActionLoading(true);
+      const token = localStorage.getItem("token");
+      const isRestore = action === "restore";
+      const res = await fetch(
+        `${window.API_BASE}/api/archived/accounts/${account.id}${isRestore ? "/restore" : ""}`,
+        {
+          method: isRestore ? "POST" : "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || `Failed to ${isRestore ? "restore" : "delete"} account`);
+      }
+
+      setShowConfirmation(false);
+      setConfirmationAction(null);
+      fetchArchived();
+    } catch (err) {
+      showError(err.message || "Failed to update archived account");
+    } finally {
+      setIsArchiveActionLoading(false);
     }
   };
 
@@ -403,7 +442,7 @@ const SettingContent = () => {
 
           {/* Filter */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:space-x-4 mb-6 space-y-2 sm:space-y-0">
-            <label className="text-gray-700 font-medium">Filter by type:</label>
+            <label className="text-gray-700 font-medium">Archive:</label>
             <select
               className="border border-gray-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
               value={archivedFilter}
@@ -412,6 +451,7 @@ const SettingContent = () => {
               <option value="all">All</option>
               <option value="Event">Events</option>
               <option value="Announcement">Announcements</option>
+              <option value="Accounts">Deleted Accounts</option>
             </select>
           </div>
 
@@ -425,10 +465,21 @@ const SettingContent = () => {
               <div className="min-w-full rounded-lg border border-gray-200">
                 {/* Header */}
                 <div className="grid grid-cols-12 gap-4 font-semibold text-gray-700 bg-gray-100 p-4 rounded-t-lg">
-                  <div className="col-span-5">Title</div>
-                  <div className="col-span-2">Type</div>
-                  <div className="col-span-3">Date</div>
-                  <div className="col-span-2 text-center">Actions</div>
+                  {archivedFilter === "Accounts" ? (
+                    <>
+                      <div className="col-span-4">Account</div>
+                      <div className="col-span-3">Email</div>
+                      <div className="col-span-2">Deleted</div>
+                      <div className="col-span-3 text-center">Actions</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="col-span-5">Title</div>
+                      <div className="col-span-2">Type</div>
+                      <div className="col-span-3">Date</div>
+                      <div className="col-span-2 text-center">Actions</div>
+                    </>
+                  )}
                 </div>
 
                 {/* Rows */}
@@ -439,20 +490,56 @@ const SettingContent = () => {
                         key={item.id || index}
                         className="grid grid-cols-12 gap-4 items-center p-4 hover:bg-gray-50 transition"
                       >
-                        <div className="col-span-5 font-medium text-gray-800">{item.title}</div>
-                        <div className="col-span-2 text-gray-600">{item.type}</div>
-                        <div className="col-span-3 text-gray-600">{item.date}</div>
-                        <div className="col-span-2 flex justify-center">
-                          <button
-                            onClick={() => {
-                              setSelectedArchiveItem(item);
-                              setShowArchiveModal(true);
-                            }}
-                            className="text-red-500 hover:text-red-700 transition"
-                          >
-                            <Trash2 size={20} />
-                          </button>
-                        </div>
+                        {archivedFilter === "Accounts" ? (
+                          <>
+                            <div className="col-span-4">
+                              <div className="font-medium text-gray-800">{item.display_name}</div>
+                              <div className="text-xs text-gray-500 capitalize">{item.status}</div>
+                            </div>
+                            <div className="col-span-3 text-gray-600 break-all">{item.email || "No email"}</div>
+                            <div className="col-span-2 text-gray-600">
+                              <div>{item.archived_at}</div>
+                              <div className="text-xs text-gray-500">Expires {item.expires_at}</div>
+                            </div>
+                            <div className="col-span-3 flex justify-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => requestAccountArchiveAction("restore", item)}
+                                title="Restore account"
+                                aria-label={`Restore ${item.display_name}`}
+                                className="text-green-600 hover:text-green-800 transition"
+                              >
+                                <RotateCcw size={20} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => requestAccountArchiveAction("delete", item)}
+                                title="Permanently delete account"
+                                aria-label={`Permanently delete ${item.display_name}`}
+                                className="text-red-500 hover:text-red-700 transition"
+                              >
+                                <Trash2 size={20} />
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="col-span-5 font-medium text-gray-800">{item.title}</div>
+                            <div className="col-span-2 text-gray-600">{item.type}</div>
+                            <div className="col-span-3 text-gray-600">{item.date}</div>
+                            <div className="col-span-2 flex justify-center">
+                              <button
+                                onClick={() => {
+                                  setSelectedArchiveItem(item);
+                                  setShowArchiveModal(true);
+                                }}
+                                className="text-red-500 hover:text-red-700 transition"
+                              >
+                                <Trash2 size={20} />
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     ))
                   ) : (
@@ -682,6 +769,25 @@ const SettingContent = () => {
           </div>
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={showConfirmation && !!confirmationAction}
+        title={confirmationAction?.action === "restore" ? "Restore account?" : "Permanently delete account?"}
+        message={
+          confirmationAction?.action === "restore"
+            ? `Restore ${confirmationAction.account?.display_name} to user management?`
+            : `Permanently delete ${confirmationAction?.account?.display_name}? This cannot be undone.`
+        }
+        confirmText={confirmationAction?.action === "restore" ? "Restore" : "Delete permanently"}
+        isDangerous={confirmationAction?.action !== "restore"}
+        isLoading={isArchiveActionLoading}
+        onConfirm={handleConfirmAccountArchiveAction}
+        onCancel={() => {
+          if (isArchiveActionLoading) return;
+          setShowConfirmation(false);
+          setConfirmationAction(null);
+        }}
+      />
 
       {/* ================== ANNOUNCEMENT CATEGORY MODAL ================== */}
       {showAnnouncementCategoryModal && (

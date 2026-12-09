@@ -26,7 +26,7 @@ export default function DeleteUserModal({ user, onConfirm, onCancel }) {
           <span className="font-semibold text-red-600">
             {user.firstname} {user.lastname}
           </span>
-          ? This action cannot be undone.
+          ? This account will be kept in the deleted-account archive for 7 days before permanent deletion.
         </p>
 
         {/* Actions */}
