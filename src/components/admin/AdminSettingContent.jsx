@@ -440,19 +440,28 @@ const SettingContent = () => {
         <section className="bg-white rounded-xl shadow-md p-6">
           <h2 className="text-2xl font-semibold mb-6 text-gray-800">Archived Items</h2>
 
-          {/* Filter */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:space-x-4 mb-6 space-y-2 sm:space-y-0">
-            <label className="text-gray-700 font-medium">Archive:</label>
-            <select
-              className="border border-gray-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
-              value={archivedFilter}
-              onChange={e => handleArchiveFilterChange(e.target.value)}
-            >
-              <option value="all">All</option>
-              <option value="Event">Events</option>
-              <option value="Announcement">Announcements</option>
-              <option value="Accounts">Deleted Accounts</option>
-            </select>
+          <div className="flex flex-wrap gap-2 mb-6 border-b border-gray-200" role="tablist" aria-label="Archive type">
+            {[
+              ["all", "All Items"],
+              ["Event", "Events"],
+              ["Announcement", "Announcements"],
+              ["Accounts", "Deleted Accounts"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={archivedFilter === value}
+                onClick={() => handleArchiveFilterChange(value)}
+                className={`px-4 py-3 font-semibold transition-colors border-b-2 ${
+                  archivedFilter === value
+                    ? "text-red-600 border-red-600"
+                    : "text-gray-600 border-transparent hover:text-gray-800"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {/* Loading / Error */}
