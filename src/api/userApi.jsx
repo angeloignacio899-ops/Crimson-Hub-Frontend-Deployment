@@ -59,7 +59,7 @@ export const fetchUsers = async () => {
 // Delete user
 export const deleteUser = async (id) => {
   const res = await api.delete(`/${id}`);
-  return res.data.success === true;
+  return res.data;
 };
 
 // Update user

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Search, Eye, Edit, Trash2, X } from "lucide-react";
 import {
   fetchUsers,
@@ -358,6 +358,9 @@ export default function UserManagementContent() {
   const [isSaving, setIsSaving] = useState(false);
   const [successTitle, setSuccessTitle] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [archivedAccountUndo, setArchivedAccountUndo] = useState(null);
+  const [isUndoingArchive, setIsUndoingArchive] = useState(false);
+  const undoTimeoutRef = useRef(null);
 
   // Load users
   useEffect(() => {
@@ -368,14 +371,32 @@ export default function UserManagementContent() {
     loadUsers();
   }, []);
 
+  useEffect(() => () => {
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+  }, []);
+
   // Delete user
   const handleConfirmDelete = async (userId) => {
     try {
-      const success = await deleteUser(userId);
-      if (success) {
+      const result = await deleteUser(userId);
+      if (result?.success) {
         setUsers((prev) => prev.filter((u) => u.user_id !== userId));
+        const archiveId = Number(result.archiveId);
+        if (Number.isSafeInteger(archiveId) && archiveId > 0) {
+          if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+          setArchivedAccountUndo({
+            archiveId,
+            user: users.find((user) => user.user_id === userId),
+          });
+          undoTimeoutRef.current = setTimeout(() => {
+            setArchivedAccountUndo(null);
+            undoTimeoutRef.current = null;
+          }, 8000);
+        } else {
+          showError("Account archived, but Undo is unavailable. Restore it from Deleted Accounts.");
+        }
       } else {
-        showError("Account could not be deleted.");
+        showError(result?.message || "Account could not be deleted.");
       }
     } catch (err) {
       showError(
@@ -385,6 +406,35 @@ export default function UserManagementContent() {
       );
     } finally {
       setSelectedUser(null);
+    }
+  };
+
+  const handleUndoArchive = async () => {
+    if (!archivedAccountUndo || isUndoingArchive) return;
+
+    setIsUndoingArchive(true);
+    try {
+      const response = await fetchWithAuth(
+        `${window.API_BASE}/api/archived/accounts/${archivedAccountUndo.archiveId}/restore`,
+        { method: "POST" }
+      );
+      const result = await response.json();
+      if (!result.success) {
+        throw new Error(result.message || "Failed to restore account");
+      }
+
+      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+      setUsers((previous) => (
+        archivedAccountUndo.user
+          ? [archivedAccountUndo.user, ...previous]
+          : previous
+      ));
+      setArchivedAccountUndo(null);
+      undoTimeoutRef.current = null;
+    } catch (err) {
+      showError(err.message || "Failed to restore account");
+    } finally {
+      setIsUndoingArchive(false);
     }
   };
 
@@ -692,6 +742,35 @@ export default function UserManagementContent() {
           onConfirm={() => handleConfirmDelete(selectedUser.user_id)}
           onCancel={() => setSelectedUser(null)}
         />
+      )}
+      {archivedAccountUndo && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-[70] flex max-w-md items-center gap-4 rounded-lg bg-gray-900 px-5 py-3 text-white shadow-xl"
+        >
+          <span>Account moved to Deleted Accounts.</span>
+          <button
+            type="button"
+            onClick={handleUndoArchive}
+            disabled={isUndoingArchive}
+            className="font-semibold text-red-300 underline underline-offset-2 hover:text-white disabled:opacity-60"
+          >
+            {isUndoingArchive ? "Restoring..." : "Undo"}
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss undo notification"
+            onClick={() => {
+              if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+              undoTimeoutRef.current = null;
+              setArchivedAccountUndo(null);
+            }}
+            className="text-gray-300 hover:text-white"
+          >
+            <X size={18} />
+          </button>
+        </div>
       )}
 
       {/* Edit User Confirmation Modal */}
