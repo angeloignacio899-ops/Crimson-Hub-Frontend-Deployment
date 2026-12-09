@@ -1,7 +1,15 @@
 import { useState, useEffect } from "react";
 import { Search, Eye, Edit, Trash2, X } from "lucide-react";
-import { fetchUsers, deleteUser, updateUser } from "../../api/userApi";
+import {
+  fetchUsers,
+  deleteUser,
+  updateUser,
+  updateUserAccess,
+  requestUserEmailChange,
+} from "../../api/userApi";
 import DeleteUserModal from "./DeleteUserModal";
+import ManageUserAccessModal from "./ManageUserAccessModal";
+import RequestUserEmailChangeModal from "./RequestUserEmailChangeModal";
 import { motion, AnimatePresence } from "framer-motion";
 import { useError } from "../../context/ErrorContext";
 import ConfirmationModal from "../common/ConfirmationModal";
@@ -159,14 +167,11 @@ function ViewUserModal({ user, onClose, onApprove, onReject }) {
 }
 
 // 🟧 EDIT USER MODAL
-function EditUserModal({ user, onClose, onSave }) {
+function EditUserModal({ user, onClose, onSave, onRequestEmailChange, onManageAccess }) {
   const [formData, setFormData] = useState({
     firstname: user.firstname || "",
     lastname: user.lastname || "",
-    email: user.email || "",
     department: user.department || "",
-    role_id: user.role_id || 1,
-    status: user.status || "Inactive",
   });
 
   const handleChange = (e) => {
@@ -204,11 +209,11 @@ function EditUserModal({ user, onClose, onSave }) {
           <h2 className="text-2xl font-semibold text-gray-800 mb-4 text-center">Edit User Details</h2>
 
           <form onSubmit={handleSubmit} className="space-y-3">
-            {["firstname", "lastname", "email", "department"].map((field) => (
+            {["firstname", "lastname", "department"].map((field) => (
               <div key={field}>
                 <label className="block text-sm font-medium text-gray-700">{field.replace(/^./, c => c.toUpperCase())}</label>
                 <input
-                  type={field === "email" ? "email" : "text"}
+                  type="text"
                   name={field}
                   value={formData[field]}
                   onChange={handleChange}
@@ -217,34 +222,28 @@ function EditUserModal({ user, onClose, onSave }) {
               </div>
             ))}
 
-            {/* Role */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Role</label>
-              <select
-                name="role_id"
-                value={formData.role_id}
-                onChange={handleChange}
-                className="w-full p-2 border rounded-lg focus:ring-red-500 focus:border-red-500"
-              >
-                <option value={1}>Student</option>
-                <option value={2}>Organizer</option>
-                <option value={3}>Admin</option>
-              </select>
-            </div>
-
-            {/* Status */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Account Status</label>
-              <select
-                name="status"
-                value={formData.status}
-                onChange={handleChange}
-                className="w-full p-2 border rounded-lg focus:ring-red-500 focus:border-red-500"
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="banned">Banned</option>
-              </select>
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+              <p className="text-sm font-medium text-gray-700">Email address</p>
+              <p className="break-all text-sm text-gray-800">{user.email || "No email address"}</p>
+              <p className="mt-1 text-xs text-gray-500">
+                Email changes require verification by the owner of the new address.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onRequestEmailChange(user)}
+                  className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                >
+                  Request email change
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onManageAccess(user)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                >
+                  Manage role/status
+                </button>
+              </div>
             </div>
 
             {/* Buttons */}
@@ -353,6 +352,9 @@ export default function UserManagementContent() {
   const [pendingUser, setPendingUser] = useState(null);
   const [pendingOrganizerAction, setPendingOrganizerAction] = useState(null);
   const [pendingChanges, setPendingChanges] = useState(null);
+  const [pendingAccessChanges, setPendingAccessChanges] = useState(null);
+  const [emailChangeUser, setEmailChangeUser] = useState(null);
+  const [accessUser, setAccessUser] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [successTitle, setSuccessTitle] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -455,8 +457,54 @@ export default function UserManagementContent() {
       setEditUser(null);
       setPendingChanges(null);
     } catch (err) {
-      showError("Error updating user");
+      showError(err.response?.data?.message || "Error updating user");
       setPendingChanges(null);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRequestEmailChange = async (email) => {
+    if (!emailChangeUser) return;
+    setIsSaving(true);
+    try {
+      const result = await requestUserEmailChange(emailChangeUser.user_id, email);
+      setEmailChangeUser(null);
+      setSuccessTitle("Verification link sent");
+      setSuccessMessage(result.message);
+      setShowSuccess(true);
+    } catch (err) {
+      showError(err.response?.data?.message || "Failed to request email change");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleConfirmAccessChanges = async () => {
+    if (!pendingAccessChanges) return;
+    setIsSaving(true);
+    try {
+      const { user } = await updateUserAccess(
+        pendingAccessChanges.user_id,
+        {
+          role_id: pendingAccessChanges.role_id,
+          status: pendingAccessChanges.status,
+        }
+      );
+      setUsers((previous) =>
+        previous.map((entry) =>
+          entry.user_id === pendingAccessChanges.user_id
+            ? { ...entry, ...user }
+            : entry
+        )
+      );
+      setPendingAccessChanges(null);
+      setShowConfirmation(false);
+      setSuccessTitle("Access updated");
+      setSuccessMessage("The user's role and account status were updated.");
+      setShowSuccess(true);
+    } catch (err) {
+      showError(err.response?.data?.message || "Failed to update user access");
     } finally {
       setIsSaving(false);
     }
@@ -602,9 +650,38 @@ export default function UserManagementContent() {
         <EditUserModal
           user={editUser}
           onClose={() => setEditUser(null)}
+          onRequestEmailChange={(user) => {
+            setEditUser(null);
+            setEmailChangeUser(user);
+          }}
+          onManageAccess={(user) => {
+            setEditUser(null);
+            setAccessUser(user);
+          }}
           onSave={(updatedUser) => {
             // Show confirmation modal instead of saving directly
             setPendingChanges(updatedUser);
+            setShowConfirmation(true);
+          }}
+        />
+      )}
+      {emailChangeUser && (
+        <RequestUserEmailChangeModal
+          user={emailChangeUser}
+          isLoading={isSaving}
+          onClose={() => {
+            if (!isSaving) setEmailChangeUser(null);
+          }}
+          onSubmit={handleRequestEmailChange}
+        />
+      )}
+      {accessUser && (
+        <ManageUserAccessModal
+          user={accessUser}
+          onClose={() => setAccessUser(null)}
+          onSave={(changes) => {
+            setPendingAccessChanges({ user_id: accessUser.user_id, ...changes });
+            setAccessUser(null);
             setShowConfirmation(true);
           }}
         />
@@ -627,6 +704,19 @@ export default function UserManagementContent() {
         onCancel={() => {
           setShowConfirmation(false);
           setPendingChanges(null);
+        }}
+        isLoading={isSaving}
+      />
+      <ConfirmationModal
+        isOpen={showConfirmation && !!pendingAccessChanges}
+        title="Confirm access change"
+        message={`Apply the selected role and account status for ${users.find((user) => user.user_id === pendingAccessChanges?.user_id)?.firstname || "this user"}?`}
+        confirmText="Apply changes"
+        isDangerous={pendingAccessChanges?.status === "banned"}
+        onConfirm={handleConfirmAccessChanges}
+        onCancel={() => {
+          setShowConfirmation(false);
+          setPendingAccessChanges(null);
         }}
         isLoading={isSaving}
       />

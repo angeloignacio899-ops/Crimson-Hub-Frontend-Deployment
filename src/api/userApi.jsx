@@ -65,10 +65,26 @@ export const deleteUser = async (id) => {
 // Update user
 export const updateUser = async (id, data) => {
   try {
-    const res = await api.put(`/update/${id}`, data);
+    const { firstname, lastname, department } = data;
+    const res = await api.put(`/update/${id}`, { firstname, lastname, department });
     return res.data;
   } catch (error) {
     console.error("Update user error:", error);
     throw error;
   }
+};
+
+export const updateUserAccess = async (id, data) => {
+  const res = await api.patch(`/access/${id}`, data);
+  return res.data;
+};
+
+export const requestUserEmailChange = async (id, email) => {
+  const res = await api.post(`/admin/${id}/email-change`, { email });
+  return res.data;
+};
+
+export const confirmEmailChange = async (token) => {
+  const res = await api.post("/email-change/confirm", { token });
+  return res.data;
 };

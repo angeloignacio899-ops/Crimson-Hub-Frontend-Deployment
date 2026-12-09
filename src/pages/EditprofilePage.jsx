@@ -174,7 +174,12 @@ export default function EditProfilePage() {
 
               <SelectField label="Gender" name="gender" value={formData.gender} onChange={handleChange} options={["Male", "Female", "Other"]} />
 
-              <InputField type="email" label="Email Address" name="email" value={formData.email} onChange={handleChange} />
+              <div>
+                <InputField type="email" label="Email Address" name="email" value={formData.email} readOnly />
+                <p className="mt-1 text-xs text-gray-500">
+                  Ask an administrator to request an email change. The new address must be verified before it takes effect.
+                </p>
+              </div>
               <InputField label="Student ID" name="student_id" value={formData.student_id} onChange={handleChange} />
               <InputField label="Department" name="department" value={formData.department} onChange={handleChange} />
 
@@ -230,7 +235,7 @@ export default function EditProfilePage() {
   );
 }
 
-function InputField({ label, name, value, onChange, type = "text" }) {
+function InputField({ label, name, value, onChange, type = "text", readOnly = false }) {
   return (
     <div>
       <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
@@ -239,6 +244,8 @@ function InputField({ label, name, value, onChange, type = "text" }) {
         name={name}
         value={value}
         onChange={onChange}
+        readOnly={readOnly}
+        aria-readonly={readOnly}
         className="w-full border border-gray-300 rounded-md px-3 py-2 focus:ring-2 focus:ring-red-600 outline-none"
       />
     </div>

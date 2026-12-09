@@ -326,9 +326,12 @@ const OrganizerSettingsContent = () => {
                     type="email"
                     name="email"
                     value={formData.email}
-                    onChange={handleChange}
-                    className="w-full border p-2 rounded"
+                    readOnly
+                    className="w-full border p-2 rounded bg-gray-100"
                   />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Ask an administrator to request an email change. The new address must be verified before it takes effect.
+                  </p>
                 </div>
 
                 {/* --- PHONE --- */}
